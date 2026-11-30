@@ -1,5 +1,6 @@
 package sokoban.ui;
 
+import sokoban.audio.Sfx;
 import sokoban.core.BlockReason;
 import sokoban.core.Direction;
 import sokoban.core.Engine;
@@ -39,6 +40,8 @@ final class PlayScreen implements Screen {
     private StepResult animStep;
     private long animElapsed;
     private Direction pending;
+    /** 이동 애니메이션 중 자기장 흡인 단계마다 험을 울린다. 같은 단계를 두 번 울리지 않는다. */
+    private final MagnetPhases magnetPhases;
     /** 직전에 막힌 입력의 이유(없으면 null)와 그 뒤 경과 시간. */
     private BlockReason blocked;
     private long blockedElapsed;
@@ -64,6 +67,7 @@ final class PlayScreen implements Screen {
 
     private PlayScreen(App app, int levelIndex, Level level, Runnable editorReturn) {
         this.app = app;
+        this.magnetPhases = new MagnetPhases(app.sound()::play);
         this.levelIndex = levelIndex;
         this.level = level;
         this.editorReturn = editorReturn;
@@ -108,6 +112,8 @@ final class PlayScreen implements Screen {
         }
         if (animStep == null) return;
         animElapsed += dt;
+        // 흡인 단계음은 이 프레임 진행에 맞춰 울린다(이 호출이 빠지면 자기장 소리만 사라진다).
+        magnetPhases.advance(animStep, animElapsed, animationMillis());
         if (animElapsed >= animationMillis()) {
             animStep = null;
             if (session.isCleared()) {
@@ -130,6 +136,7 @@ final class PlayScreen implements Screen {
             blocked = null;
             animStep = r;
             animElapsed = 0;
+            playMoveSound(r);
             if (r.goalOpened()) {
                 app.notify(r.openedGoalOrder() + "번 목표가 열렸습니다 · 상자를 넣으세요");
             }
@@ -140,7 +147,16 @@ final class PlayScreen implements Screen {
             blocked = reason != null && (app.settings.blockFlash() || reason.kind() == BlockReason.Kind.MAGNET_HELD)
                     ? reason : null;
             blockedElapsed = 0;
+            app.sound().play(Sfx.BLOCKED);
         }
+    }
+
+    /** 입력 한 번의 결과에 맞는 효과음을 낸다. 클리어음은 연출이 끝날 때 onCleared가 낸다. */
+    private void playMoveSound(StepResult r) {
+        if (r.playerTeleported() || r.blockTeleported()) app.sound().play(Sfx.WARP);
+        else if (r.pushed()) app.sound().play(Sfx.PUSH);
+        else app.sound().play(Sfx.MOVE);
+        if (r.goalOpened()) app.sound().play(Sfx.GOAL);
     }
 
     private void finishAnim() {
@@ -155,6 +171,7 @@ final class PlayScreen implements Screen {
 
     private void onCleared() {
         mode = Mode.CLEARED;
+        app.sound().play(Sfx.CLEAR);
         if (editorReturn != null) {
             clearMenu = new MenuList("다시 도전", "편집으로 돌아가기");
             return;
@@ -215,12 +232,12 @@ final class PlayScreen implements Screen {
             case KeyEvent.VK_Z -> {
                 finishAnim();
                 blocked = null;
-                session.undo();
+                if (session.undo()) app.sound().play(Sfx.UNDO);
             }
             case KeyEvent.VK_Y -> {
                 finishAnim();
                 blocked = null;
-                session.redo();
+                if (session.redo()) app.sound().play(Sfx.MOVE);
             }
             case KeyEvent.VK_V -> {
                 if (flat) cam.snapToTopView();
@@ -297,6 +314,7 @@ final class PlayScreen implements Screen {
 
     /** Esc: 설정 창. 위쪽에 이 화면에서 할 수 있는 일(계속·처음부터·나가기)을 함께 보여 준다. */
     private void openSettings() {
+        app.sound().play(Sfx.CLICK);
         var rows = new java.util.ArrayList<SettingsOverlay.Row>();
         rows.add(SettingsOverlay.Row.action("계속", app::closeSettings));
         rows.add(SettingsOverlay.Row.danger("현재 레벨 초기화",
@@ -319,6 +337,7 @@ final class PlayScreen implements Screen {
 
     private void clearAction(int i) {
         if (i < 0) return;
+        app.sound().play(Sfx.CLICK);
         if (editorReturn != null) {
             if (i == 0) { session.reset(); mode = Mode.PLAYING; animStep = null; pending = null; }
             else editorReturn.run();

@@ -1,5 +1,9 @@
 package sokoban.ui;
 
+import sokoban.audio.AudioAssets;
+import sokoban.audio.BgmTrack;
+import sokoban.audio.Sfx;
+import sokoban.audio.SoundManager;
 import sokoban.config.GameConfig;
 import sokoban.level.LevelRepository;
 import sokoban.save.GameSettings;
@@ -29,15 +33,26 @@ public final class App {
     public final LevelRepository repo;
     public final SaveStore save;
     public final GameSettings settings;
+    /** 합성 사운드 엔진(효과음 + 우주 BGM). 오디오 장치가 없으면 스스로 꺼진다. */
+    private final SoundManager sound = new SoundManager();
     private SettingsOverlay overlay;
-    final JFrame frame = new JFrame("2.5D 소코반");
+    final JFrame frame = new JFrame("AstroDeck");
     private final Canvas canvas = new Canvas();
     private Screen screen;
     private String notice;
     private long noticeUntil;
+    /** 지금 화면이 요구하는 곡(로비·레벨 선택·에디터는 메뉴곡, 인게임은 인게임곡). */
+    private BgmTrack scene = BgmTrack.MENU;
 
     public App(Path home) {
         this.home = home;
+        // 외부 음원 폴더: 게임 폴더에 assets/audio가 있으면 실행 위치와 상관없이 그 폴더를 쓴다(없으면 합성음).
+        if (System.getProperty(AudioAssets.ROOT_PROPERTY) == null) {
+            Path audio = home.resolve("assets").resolve("audio");
+            if (java.nio.file.Files.isDirectory(audio)) {
+                System.setProperty(AudioAssets.ROOT_PROPERTY, audio.toAbsolutePath().toString());
+            }
+        }
         // UC-01: 설정 → 레벨 목록 → 기록 순으로 읽는다.
         this.config = GameConfig.load(home.resolve("config").resolve("game.properties"));
         this.repo = LevelRepository.load(home.resolve("levels"), config);
@@ -48,6 +63,11 @@ public final class App {
         if (save.loadWarning() != null) System.err.println("[저장 경고] " + save.loadWarning());
     }
 
+    /** 효과음·BGM 재생기(화면들이 효과음을 낼 때 쓴다). */
+    SoundManager sound() {
+        return sound;
+    }
+
     public void start() {
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setContentPane(canvas);
@@ -55,6 +75,15 @@ public final class App {
         frame.pack();
         frame.setMinimumSize(new Dimension(640, 480));
         frame.setLocationRelativeTo(null);
+        // 설정대로 BGM을 시작하고, 창을 닫거나 프로세스가 끝나면 오디오를 정리한다.
+        syncSound();
+        frame.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                sound.close();
+            }
+        });
+        Runtime.getRuntime().addShutdownHook(new Thread(sound::close, "sokoban-audio-close"));
         showMainMenu();
         if (!repo.errors.isEmpty()) {
             notify("레벨 파일 오류 " + repo.errors.size() + "건: " + repo.errors.get(0));
@@ -87,12 +116,15 @@ public final class App {
     void openSettings(java.util.List<SettingsOverlay.Row> context) {
         var rows = new java.util.ArrayList<SettingsOverlay.Row>(context);
         if (!rows.isEmpty()) rows.add(SettingsOverlay.separator());
-        rows.add(SettingsOverlay.Row.option("애니메이션 속도", () -> GameSettings.SPEED_NAMES[settings.speed()],
+        rows.add(SettingsOverlay.Row.option("애니메이션 속도", () -> GameSettings.SPEED_NAMES.get(settings.speed()),
                 () -> { settings.cycleSpeed(); persistSettings(); }));
         rows.add(SettingsOverlay.Row.option("막힌 칸 번쩍임", () -> settings.blockFlash() ? "켜짐" : "꺼짐",
                 () -> { settings.toggleBlockFlash(); persistSettings(); }));
         rows.add(SettingsOverlay.Row.option("층 강조 기본값", () -> settings.layerFocusDefault() ? "켜짐" : "꺼짐",
                 () -> { settings.toggleLayerFocusDefault(); persistSettings(); }));
+        rows.add(SettingsOverlay.separator());
+        rows.addAll(SoundSettings.rows(settings, this::onSoundChanged));
+        rows.add(SettingsOverlay.separator());
         rows.add(SettingsOverlay.Row.option("창 크기", () -> maximized() ? "최대화" : "기본",
                 () -> frame.setExtendedState(maximized() ? JFrame.NORMAL : JFrame.MAXIMIZED_BOTH)));
         rows.add(SettingsOverlay.Row.option("설정 기본값으로", () -> "실행",
@@ -103,7 +135,37 @@ public final class App {
                 "모든 레벨의 클리어 기록(별·점수·최소 이동)이 삭제되고\n레벨 해금도 처음 상태로 돌아갑니다.\n이 작업은 되돌릴 수 없습니다. 계속할까요?",
                 this::resetProgress));
         if (context.isEmpty()) rows.add(SettingsOverlay.Row.action("닫기", this::closeSettings));
-        overlay = new SettingsOverlay(rows, this::closeSettings);
+        overlay = new SettingsOverlay(rows, this::closeSettings, () -> sound.play(Sfx.CLICK));
+    }
+
+    /** 설정 창에서 사운드 항목을 바꿨을 때: 파일에 저장하고 바로 재생에 반영한다. */
+    private void onSoundChanged() {
+        persistSettings();
+        syncSound();
+    }
+
+    /** 설정 값 네 가지를 오디오 엔진에 반영한다(BGM 토글·음량, 효과음 토글·음량). */
+    private void syncSound() {
+        sound.apply(settings.bgmEnabled(), settings.bgmVolume(), settings.sfxEnabled(), settings.sfxVolume());
+        sound.setBgmTrack(activeTrack());
+    }
+
+    /**
+     * 지금 틀어야 하는 곡: 설정이 자동이면 화면이 고른 곡, 고정이면 그 곡.
+     * 곡을 바꾸면 엔진이 0.6초 겹쳐 넘기므로 화면 전환에서도 뚝 끊기지 않는다.
+     */
+    private BgmTrack activeTrack() {
+        return switch (settings.bgmMode()) {
+            case 1 -> BgmTrack.MENU;
+            case 2 -> BgmTrack.PLAY;
+            default -> scene;
+        };
+    }
+
+    /** 화면이 바뀔 때 그 화면의 곡을 요청한다(설정이 특정 곡을 고정했으면 그 곡이 이긴다). */
+    private void enterScene(BgmTrack kind) {
+        scene = kind;
+        sound.setBgmTrack(activeTrack());
     }
 
     void closeSettings() {
@@ -172,10 +234,12 @@ public final class App {
     }
 
     void showMainMenu() {
+        enterScene(BgmTrack.MENU);
         setScreen(new MainMenuScreen(this));
     }
 
     void showLevelDesigner() {
+        enterScene(BgmTrack.MENU);
         try {
             var editor = new sokoban.editor.LevelDesigner(home.resolve("config/editor-blocks.properties"));
             editor.setPlaytest(this::testEditorLevel);
@@ -190,6 +254,7 @@ public final class App {
         String editorTitle = frame.getTitle();
         frame.setContentPane(canvas);
         frame.setTitle("레벨 테스트 — " + level.name);
+        enterScene(BgmTrack.PLAY);
         setScreen(new PlayScreen(this, level, () -> {
             showMainMenu();
             frame.setContentPane(editorContent);
@@ -200,10 +265,12 @@ public final class App {
     }
 
     void showLevelSelect(int focus) {
+        enterScene(BgmTrack.MENU);
         setScreen(new LevelSelectScreen(this, focus));
     }
 
     void startLevel(int index) {
+        enterScene(BgmTrack.PLAY);
         setScreen(new PlayScreen(this, index));
     }
 
@@ -228,6 +295,8 @@ public final class App {
     // ---------- 화면 호스트 ----------
 
     private final class Canvas extends JPanel {
+        private static final long serialVersionUID = 1L;
+
         Canvas() {
             setFocusable(true);
             setFocusTraversalKeysEnabled(false); // Tab을 게임 키로 쓴다

@@ -1,5 +1,7 @@
 package sokoban.ui;
 
+import sokoban.audio.Sfx;
+
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.event.KeyEvent;
@@ -16,7 +18,7 @@ final class MainMenuScreen implements Screen {
     public void paint(Graphics2D g, int w, int h) {
         g.setColor(Theme.TEXT);
         g.setFont(Theme.font(Font.BOLD, Math.max(36f, h * 0.10f)));
-        Gfx.centered(g, "2.5D 소코반", w / 2, (int) (h * 0.26));
+        Gfx.centered(g, "AstroDeck", w / 2, (int) (h * 0.26));
         g.setColor(Theme.TEXT_DIM);
         g.setFont(Theme.font(Font.PLAIN, 18f));
         Gfx.centered(g, "블록을 밀어 모든 목표 지점을 채우세요", w / 2, (int) (h * 0.26) + 36);
@@ -53,6 +55,8 @@ final class MainMenuScreen implements Screen {
     }
 
     private void activate(int i) {
+        if (i < 0) return;
+        app.sound().play(Sfx.CLICK);
         if (i == 0) {
             if (app.repo.levels.isEmpty()) {
                 app.notify("불러온 레벨이 없다. levels 폴더를 확인하세요.");

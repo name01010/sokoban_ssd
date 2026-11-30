@@ -1,5 +1,6 @@
 package sokoban.ui;
 
+import sokoban.audio.Sfx;
 import sokoban.core.Level;
 import sokoban.core.LevelTheme;
 import sokoban.save.SaveStore;
@@ -346,6 +347,7 @@ final class LevelSelectScreen implements Screen {
             status = "잠긴 " + noun(levels.get(i).theme) + "이에요. 이전 레벨을 별 1개 이상으로 클리어하세요.";
             return;
         }
+        app.sound().play(Sfx.CLICK);
         app.startLevel(i);
     }
 }
