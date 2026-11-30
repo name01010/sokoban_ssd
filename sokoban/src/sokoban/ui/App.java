@@ -36,7 +36,7 @@ public final class App {
     /** 합성 사운드 엔진(효과음 + 우주 BGM). 오디오 장치가 없으면 스스로 꺼진다. */
     private final SoundManager sound = new SoundManager();
     private SettingsOverlay overlay;
-    final JFrame frame = new JFrame("2.5D 소코반");
+    final JFrame frame = new JFrame("AstroDeck");
     private final Canvas canvas = new Canvas();
     private Screen screen;
     private String notice;

@@ -18,7 +18,7 @@ final class MainMenuScreen implements Screen {
     public void paint(Graphics2D g, int w, int h) {
         g.setColor(Theme.TEXT);
         g.setFont(Theme.font(Font.BOLD, Math.max(36f, h * 0.10f)));
-        Gfx.centered(g, "2.5D 소코반", w / 2, (int) (h * 0.26));
+        Gfx.centered(g, "AstroDeck", w / 2, (int) (h * 0.26));
         g.setColor(Theme.TEXT_DIM);
         g.setFont(Theme.font(Font.PLAIN, 18f));
         Gfx.centered(g, "블록을 밀어 모든 목표 지점을 채우세요", w / 2, (int) (h * 0.26) + 36);
