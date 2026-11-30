@@ -113,9 +113,14 @@ public final class AllTests {
         test("설정 창: 코드 입력판의 Backspace·Esc·자릿수 제한", sokoban.ui.SettingsTest::testCodeTypingKeys);
         test("설정 창: 마우스로도 테스트 코드를 입력·적용", sokoban.ui.SettingsTest::mouseTestCodeEntry);
         test("설정: 사운드 저장·복원·클램프·옛 파일 호환", sokoban.ui.SettingsTest::soundSettingsPersist);
-        test("설정 창: 사운드 토글·음량 −/+·막대", sokoban.ui.SettingsTest::soundRowsToggleAndAdjust);
+        test("설정 창: 사운드 토글·음량·곡 선택 −/+·막대", sokoban.ui.SettingsTest::soundRowsToggleAndAdjust);
         test("사운드: 효과음 9종 파형 합성", sokoban.audio.SoundTest::sfxWaveforms);
-        test("사운드: BGM 루프 길이·음압·이음매", sokoban.audio.SoundTest::bgmLoop);
+        test("사운드: 메뉴 BGM 루프 길이·음압·이음매", sokoban.audio.SoundTest::bgmLoop);
+        test("사운드: 인게임 BGM 126BPM 16마디 정박 루프", sokoban.audio.SoundTest::inGameBgmGrid);
+        test("사운드: 메뉴·인게임 곡이 다르고 인게임 박이 격자에 맞는다", sokoban.audio.SoundTest::tracksDifferAndGroove);
+        test("사운드: 곡 전환 크로스페이드(끊김·위치 유지)", sokoban.audio.SoundTest::trackSwitchCrossfade);
+        test("사운드: 지연 예산과 효과음 즉발", sokoban.audio.SoundTest::lowLatencyAndImmediateSfx);
+        test("사운드: 외부 .wav가 있으면 우선 재생(없으면 합성음)", sokoban.audio.SoundTest::externalWavTakesPrecedence);
         test("사운드: 음량 경계·최소 간격·무출력 안전", sokoban.audio.SoundTest::volumeClampAndSafeNoAudio);
         test("사운드: 믹서가 BGM 음량을 곱한다(0%=무음)", sokoban.audio.SoundTest::mixerAppliesVolume);
         test("화면: 자기장 흡인이 단계마다 험을 울린다(회귀)", sokoban.ui.MagnetSfxTest::magnetPhasesSound);

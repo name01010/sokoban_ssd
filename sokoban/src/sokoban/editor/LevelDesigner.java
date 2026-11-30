@@ -208,6 +208,8 @@ public final class LevelDesigner {
     private void bind(JPanel root,String key,Runnable action,boolean skipText){root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key),key);root.getActionMap().put(key,new AbstractAction(){public void actionPerformed(ActionEvent e){if(skipText&&KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() instanceof JTextComponent)return;action.run();}});}
 
     private final class Board extends JPanel {
+        private static final long serialVersionUID = 1L;
+
         int hx=-1,hy=-1;boolean painting,erasing;EditorDocument beforeStroke;
         Board(){setBackground(BG);setFocusable(true);MouseAdapter mouse=new MouseAdapter(){
             public void mouseMoved(MouseEvent e){locate(e);repaint();}
@@ -234,10 +236,14 @@ public final class LevelDesigner {
         }
     }
     private final class Hotbar extends JPanel {
+        private static final long serialVersionUID = 1L;
+
         Hotbar(){setOpaque(false);addMouseListener(new MouseAdapter(){public void mousePressed(MouseEvent e){int slot=e.getX()*9/Math.max(1,getWidth());select(page*9+slot);board.requestFocusInWindow();}});}
         protected void paintComponent(Graphics original){Graphics2D g=(Graphics2D)original.create();quality(g);int w=getWidth()/9;for(int i=0;i<9;i++){int index=page*9+i,x=i*w+3;boolean chosen=index==brush;g.setColor(chosen?new Color(0x393452):BG);g.fillRoundRect(x,2,w-6,getHeight()-4,8,8);g.setColor(chosen?ACCENT:LINE);g.setStroke(new BasicStroke(chosen?2:1));g.drawRoundRect(x,2,w-6,getHeight()-4,8,8);g.setFont(font(Font.BOLD,10));g.setColor(chosen?ACCENT:DIM);g.drawString(""+(i+1),x+7,16);if(index<catalog.all().size()){var b=catalog.all().get(index);int s=Math.min(44,w-10);icon(g,b,x+(w-6-s)/2,12,s);g.setFont(font(Font.PLAIN,11));g.setColor(TEXT);String name=b.name();while(g.getFontMetrics().stringWidth(name)>w-12&&name.length()>1)name=name.substring(0,name.length()-1);center(g,name,x+(w-6)/2,getHeight()-12);if(!b.exportable()){g.setColor(ACCENT);g.fillOval(x+w-18,9,5,5);}}}g.dispose();}
     }
     private final class Preview extends JPanel {
+        private static final long serialVersionUID = 1L;
+
         final sokoban.ui.EditorScene scene=new sokoban.ui.EditorScene();
         Preview(){setOpaque(false);}
         protected void paintComponent(Graphics original){super.paintComponent(original);Graphics2D g=(Graphics2D)original.create();quality(g);

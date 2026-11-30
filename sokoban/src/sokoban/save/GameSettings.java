@@ -12,7 +12,7 @@ import java.util.Properties;
 /**
  * 사용자 설정(Esc 설정 창). 진행 기록과 다른 파일(settings.properties)에 저장한다.
  * 파일이 없거나 손상되면 기본값으로 시작하며, 잘못된 값 하나는 그 항목만 기본값으로 대체한다.
- * 사운드 항목(bgmEnabled·sfxEnabled·bgmVolume·sfxVolume)이 없는 옛 설정 파일도 그대로 읽는다.
+ * 사운드 항목(bgmEnabled·sfxEnabled·bgmVolume·sfxVolume·bgmMode)이 없는 옛 설정 파일도 그대로 읽는다.
  */
 public final class GameSettings {
     /** 애니메이션 속도 이름(느리게·보통·빠르게). 밖에서 고칠 수 없는 목록으로 공개한다. */
@@ -22,6 +22,8 @@ public final class GameSettings {
     /** 음량 범위(%). */
     public static final int VOLUME_MIN = 0;
     public static final int VOLUME_MAX = 100;
+    /** 배경음악 곡 선택 이름. 0은 화면에 따라 자동, 1·2는 한 곡으로 고정. */
+    public static final List<String> BGM_MODES = List.of("자동(화면별)", "메뉴곡 고정", "인게임곡 고정");
     /** 배경음악 기본 음량(%). 은은하게 깔리도록 효과음보다 낮다. */
     public static final int DEFAULT_BGM_VOLUME = 70;
     /** 효과음 기본 음량(%). */
@@ -35,6 +37,8 @@ public final class GameSettings {
     private boolean sfxEnabled = true;
     private int bgmVolume = DEFAULT_BGM_VOLUME;
     private int sfxVolume = DEFAULT_SFX_VOLUME;
+    /** 배경음악 곡 선택(0 자동, 1 메뉴곡 고정, 2 인게임곡 고정). */
+    private int bgmMode = 0;
 
     public GameSettings(Path file) {
         this.file = file;
@@ -68,6 +72,18 @@ public final class GameSettings {
         sfxEnabled = !"false".equalsIgnoreCase(p.getProperty("sfxEnabled", "true").trim());
         bgmVolume = volume(p.getProperty("bgmVolume"), DEFAULT_BGM_VOLUME);
         sfxVolume = volume(p.getProperty("sfxVolume"), DEFAULT_SFX_VOLUME);
+        bgmMode = mode(p.getProperty("bgmMode"));
+    }
+
+    /** 저장된 곡 선택을 읽는다. 범위를 벗어나거나 숫자가 아니면 자동(0). */
+    private static int mode(String raw) {
+        if (raw == null) return 0;
+        try {
+            int v = Integer.parseInt(raw.trim());
+            return v >= 0 && v < BGM_MODES.size() ? v : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /** 저장된 음량을 읽는다. 숫자가 아니면 기본값, 범위를 벗어나면 0~100으로 자른다. */
@@ -115,6 +131,16 @@ public final class GameSettings {
         return sfxVolume;
     }
 
+    /** 배경음악 곡 선택(0 자동, 1 메뉴곡 고정, 2 인게임곡 고정). */
+    public int bgmMode() {
+        return bgmMode;
+    }
+
+    /** 곡 선택 이름(설정 창 표시용). */
+    public String bgmModeName() {
+        return BGM_MODES.get(bgmMode);
+    }
+
     public void cycleSpeed() {
         speed = (speed + 1) % SPEED_MS.length;
     }
@@ -145,6 +171,16 @@ public final class GameSettings {
         sfxVolume = clampVolume(percent);
     }
 
+    /** 곡 선택을 한 단계씩 돌린다(자동 → 메뉴곡 → 인게임곡 → 자동). */
+    public void cycleBgmMode() {
+        bgmMode = (bgmMode + 1) % BGM_MODES.size();
+    }
+
+    /** 곡 선택을 정한다. 범위를 벗어난 값은 가장 가까운 값으로 자른다. */
+    public void setBgmMode(int mode) {
+        bgmMode = Math.max(0, Math.min(BGM_MODES.size() - 1, mode));
+    }
+
     private static int clampVolume(int percent) {
         return Math.max(VOLUME_MIN, Math.min(VOLUME_MAX, percent));
     }
@@ -158,6 +194,7 @@ public final class GameSettings {
         sfxEnabled = true;
         bgmVolume = DEFAULT_BGM_VOLUME;
         sfxVolume = DEFAULT_SFX_VOLUME;
+        bgmMode = 0;
     }
 
     public void save() throws IOException {
@@ -170,6 +207,7 @@ public final class GameSettings {
         p.setProperty("sfxEnabled", String.valueOf(sfxEnabled));
         p.setProperty("bgmVolume", String.valueOf(bgmVolume));
         p.setProperty("sfxVolume", String.valueOf(sfxVolume));
+        p.setProperty("bgmMode", String.valueOf(bgmMode));
         Path parent = file.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
         try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {

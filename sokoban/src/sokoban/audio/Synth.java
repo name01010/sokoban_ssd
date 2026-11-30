@@ -112,10 +112,97 @@ public final class Synth {
 
         /** 어택·지수 감쇠·끝 페이드로 클릭을 없앤 포락선. */
         private static double envelope(double t, double attackSec, double decaySec, double durSec) {
-            double a = attackSec <= 0 ? 1 : Math.min(1, t / attackSec);
-            double decay = decaySec <= 0 ? 1 : Math.exp(-t / decaySec);
-            double tail = Math.min(1, Math.max(0, (durSec - t) / 0.006));   // 마지막 6ms 페이드
-            return a * decay * tail;
+            return Synth.envelope(t, attackSec, decaySec, durSec);
+        }
+    }
+
+    /** 어택·지수 감쇠·끝 페이드로 클릭을 없앤 포락선. 트랙과 루프 합성이 함께 쓴다. */
+    private static double envelope(double t, double attackSec, double decaySec, double durSec) {
+        double a = attackSec <= 0 ? 1 : Math.min(1, t / attackSec);
+        double decay = decaySec <= 0 ? 1 : Math.exp(-t / decaySec);
+        double tail = Math.min(1, Math.max(0, (durSec - t) / 0.006));   // 마지막 6ms 페이드
+        return a * decay * tail;
+    }
+
+    // ---------- 루프 버퍼용(끝을 넘는 꼬리를 처음으로 되감는다) ----------
+
+    /**
+     * 반복 재생할 버퍼에 배음 몇 개를 겹친 음 하나를 더한다.
+     *
+     * <p>루프 끝을 넘어가는 꼬리는 처음으로 되감아 더하므로, 마지막 음이 끝까지 울려도 이음매가 끊기지 않는다.
+     * 시작 위치는 {@code startSec}을 샘플로 반올림해 정하므로, 박자 격자에 놓은 음은 언제나 같은 샘플에서 시작한다.
+     *
+     * @param loop      더할 실수 버퍼(길이 = 루프 샘플 수)
+     * @param startSec  루프 안에서의 시작 시각(초)
+     * @param freq      기본 주파수(Hz)
+     * @param durSec    소리 길이(초)
+     * @param amp       최대 진폭(1.0 = 풀스케일)
+     * @param attackSec 어택(초). 0이면 바로 최대
+     * @param decaySec  지수 감쇠 시정수(초)
+     * @param ratios    배음 배율(예: {1, 2, 3})
+     * @param gains     배음별 세기(ratios와 같은 길이)
+     */
+    public static void addTone(double[] loop, double startSec, double freq, double durSec, double amp,
+                               double attackSec, double decaySec, double[] ratios, double[] gains) {
+        int n = loop.length;
+        int start = (int) Math.round(startSec * RATE);
+        int len = Math.max(1, (int) Math.round(durSec * RATE));
+        for (int k = 0; k < len; k++) {
+            double env = envelope(k / (double) RATE, attackSec, decaySec, durSec);
+            if (env <= 0) continue;
+            double t = k / (double) RATE;
+            double v = 0;
+            for (int p = 0; p < ratios.length; p++) {
+                v += Math.sin(2 * Math.PI * freq * ratios[p] * t) * gains[p];
+            }
+            loop[Math.floorMod(start + k, n)] += v * amp * env;
+        }
+    }
+
+    /**
+     * 반복 재생할 버퍼에 킥(빠르게 떨어지는 짧은 저음)을 더한다.
+     *
+     * @param loop     더할 실수 버퍼
+     * @param startSec 루프 안에서의 시작 시각(초)
+     * @param amp      최대 진폭
+     */
+    public static void addKick(double[] loop, double startSec, double amp) {
+        int n = loop.length;
+        int start = (int) Math.round(startSec * RATE);
+        double dur = 0.22;
+        int len = (int) Math.round(dur * RATE);
+        double phase = 0;
+        for (int k = 0; k < len; k++) {
+            double t = k / (double) RATE;
+            double f = 48 + 112 * Math.exp(-t / 0.025);      // 160Hz에서 48Hz로 빠르게 떨어진다
+            phase += 2 * Math.PI * f / RATE;
+            loop[Math.floorMod(start + k, n)] += Math.sin(phase) * amp * envelope(t, 0.0015, 0.075, dur);
+        }
+    }
+
+    /**
+     * 반복 재생할 버퍼에 하이햇(아주 짧은 고음 잡음)을 더한다.
+     *
+     * @param loop     더할 실수 버퍼
+     * @param startSec 루프 안에서의 시작 시각(초)
+     * @param amp      최대 진폭
+     * @param seed     고정 난수 시드(같은 자리의 햇은 언제나 같은 소리)
+     */
+    public static void addHat(double[] loop, double startSec, double amp, long seed) {
+        int n = loop.length;
+        int start = (int) Math.round(startSec * RATE);
+        double dur = 0.06;
+        int len = (int) Math.round(dur * RATE);
+        java.util.Random rnd = new java.util.Random(seed);
+        double a = Math.exp(-2 * Math.PI * 6000 / RATE);     // 약 6kHz 1차 하이패스
+        double prevX = 0;
+        double prevY = 0;
+        for (int k = 0; k < len; k++) {
+            double x = rnd.nextDouble() * 2 - 1;
+            double y = a * (prevY + x - prevX);
+            prevX = x;
+            prevY = y;
+            loop[Math.floorMod(start + k, n)] += y * amp * envelope(k / (double) RATE, 0.001, 0.014, dur);
         }
     }
 

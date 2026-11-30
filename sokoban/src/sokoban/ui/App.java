@@ -1,5 +1,7 @@
 package sokoban.ui;
 
+import sokoban.audio.AudioAssets;
+import sokoban.audio.BgmTrack;
 import sokoban.audio.Sfx;
 import sokoban.audio.SoundManager;
 import sokoban.config.GameConfig;
@@ -39,9 +41,18 @@ public final class App {
     private Screen screen;
     private String notice;
     private long noticeUntil;
+    /** 지금 화면이 요구하는 곡(로비·레벨 선택·에디터는 메뉴곡, 인게임은 인게임곡). */
+    private BgmTrack scene = BgmTrack.MENU;
 
     public App(Path home) {
         this.home = home;
+        // 외부 음원 폴더: 게임 폴더에 assets/audio가 있으면 실행 위치와 상관없이 그 폴더를 쓴다(없으면 합성음).
+        if (System.getProperty(AudioAssets.ROOT_PROPERTY) == null) {
+            Path audio = home.resolve("assets").resolve("audio");
+            if (java.nio.file.Files.isDirectory(audio)) {
+                System.setProperty(AudioAssets.ROOT_PROPERTY, audio.toAbsolutePath().toString());
+            }
+        }
         // UC-01: 설정 → 레벨 목록 → 기록 순으로 읽는다.
         this.config = GameConfig.load(home.resolve("config").resolve("game.properties"));
         this.repo = LevelRepository.load(home.resolve("levels"), config);
@@ -136,6 +147,25 @@ public final class App {
     /** 설정 값 네 가지를 오디오 엔진에 반영한다(BGM 토글·음량, 효과음 토글·음량). */
     private void syncSound() {
         sound.apply(settings.bgmEnabled(), settings.bgmVolume(), settings.sfxEnabled(), settings.sfxVolume());
+        sound.setBgmTrack(activeTrack());
+    }
+
+    /**
+     * 지금 틀어야 하는 곡: 설정이 자동이면 화면이 고른 곡, 고정이면 그 곡.
+     * 곡을 바꾸면 엔진이 0.6초 겹쳐 넘기므로 화면 전환에서도 뚝 끊기지 않는다.
+     */
+    private BgmTrack activeTrack() {
+        return switch (settings.bgmMode()) {
+            case 1 -> BgmTrack.MENU;
+            case 2 -> BgmTrack.PLAY;
+            default -> scene;
+        };
+    }
+
+    /** 화면이 바뀔 때 그 화면의 곡을 요청한다(설정이 특정 곡을 고정했으면 그 곡이 이긴다). */
+    private void enterScene(BgmTrack kind) {
+        scene = kind;
+        sound.setBgmTrack(activeTrack());
     }
 
     void closeSettings() {
@@ -204,10 +234,12 @@ public final class App {
     }
 
     void showMainMenu() {
+        enterScene(BgmTrack.MENU);
         setScreen(new MainMenuScreen(this));
     }
 
     void showLevelDesigner() {
+        enterScene(BgmTrack.MENU);
         try {
             var editor = new sokoban.editor.LevelDesigner(home.resolve("config/editor-blocks.properties"));
             editor.setPlaytest(this::testEditorLevel);
@@ -222,6 +254,7 @@ public final class App {
         String editorTitle = frame.getTitle();
         frame.setContentPane(canvas);
         frame.setTitle("레벨 테스트 — " + level.name);
+        enterScene(BgmTrack.PLAY);
         setScreen(new PlayScreen(this, level, () -> {
             showMainMenu();
             frame.setContentPane(editorContent);
@@ -232,10 +265,12 @@ public final class App {
     }
 
     void showLevelSelect(int focus) {
+        enterScene(BgmTrack.MENU);
         setScreen(new LevelSelectScreen(this, focus));
     }
 
     void startLevel(int index) {
+        enterScene(BgmTrack.PLAY);
         setScreen(new PlayScreen(this, index));
     }
 
@@ -260,6 +295,8 @@ public final class App {
     // ---------- 화면 호스트 ----------
 
     private final class Canvas extends JPanel {
+        private static final long serialVersionUID = 1L;
+
         Canvas() {
             setFocusable(true);
             setFocusTraversalKeysEnabled(false); // Tab을 게임 키로 쓴다
