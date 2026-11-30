@@ -105,7 +105,7 @@ public final class App {
     void openSettings(java.util.List<SettingsOverlay.Row> context) {
         var rows = new java.util.ArrayList<SettingsOverlay.Row>(context);
         if (!rows.isEmpty()) rows.add(SettingsOverlay.separator());
-        rows.add(SettingsOverlay.Row.option("애니메이션 속도", () -> GameSettings.SPEED_NAMES[settings.speed()],
+        rows.add(SettingsOverlay.Row.option("애니메이션 속도", () -> GameSettings.SPEED_NAMES.get(settings.speed()),
                 () -> { settings.cycleSpeed(); persistSettings(); }));
         rows.add(SettingsOverlay.Row.option("막힌 칸 번쩍임", () -> settings.blockFlash() ? "켜짐" : "꺼짐",
                 () -> { settings.toggleBlockFlash(); persistSettings(); }));

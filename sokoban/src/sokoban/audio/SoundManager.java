@@ -229,17 +229,20 @@ public final class SoundManager implements AutoCloseable {
 
     private boolean open() {
         if (line != null) return true;
+        SourceDataLine l = null;
         try {
             AudioFormat format = new AudioFormat(RATE, 16, 1, true, false);
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
-            SourceDataLine l = (SourceDataLine) AudioSystem.getLine(info);
+            l = (SourceDataLine) AudioSystem.getLine(info);
             l.open(format, CHUNK * 2 * 4);
             l.start();
-            line = l;
             // 첫 재생에서 화면이 멈추지 않도록 효과음 파형을 미리 합성해 둔다(합계 약 25ms).
             for (Sfx s : Sfx.values()) s.pcm();
+            line = l;                  // 다 열린 뒤에만 공개한다(실패하면 아래에서 정리)
             return true;
         } catch (Exception | LinkageError e) {
+            // open()·start()가 실패하면 라인이 열린 채 남으므로 여기서 닫는다(장치 핸들 누수 방지).
+            closeQuietly(l);
             failed = true;
             return false;
         }
@@ -248,6 +251,11 @@ public final class SoundManager implements AutoCloseable {
     private void closeLine() {
         SourceDataLine l = line;
         line = null;
+        closeQuietly(l);
+    }
+
+    /** 라인을 닫는다. 이미 닫혔거나 장치가 사라졌으면 조용히 넘어간다. */
+    private static void closeQuietly(SourceDataLine l) {
         if (l == null) return;
         try {
             l.stop();

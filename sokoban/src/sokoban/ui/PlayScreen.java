@@ -40,8 +40,8 @@ final class PlayScreen implements Screen {
     private StepResult animStep;
     private long animElapsed;
     private Direction pending;
-    /** 이번 이동에서 이미 소리를 낸 자동(자기장) 단계 번호. 같은 단계를 두 번 울리지 않는다. */
-    private int soundedPhase;
+    /** 이동 애니메이션 중 자기장 흡인 단계마다 험을 울린다. 같은 단계를 두 번 울리지 않는다. */
+    private final MagnetPhases magnetPhases;
     /** 직전에 막힌 입력의 이유(없으면 null)와 그 뒤 경과 시간. */
     private BlockReason blocked;
     private long blockedElapsed;
@@ -67,6 +67,7 @@ final class PlayScreen implements Screen {
 
     private PlayScreen(App app, int levelIndex, Level level, Runnable editorReturn) {
         this.app = app;
+        this.magnetPhases = new MagnetPhases(app.sound()::play);
         this.levelIndex = levelIndex;
         this.level = level;
         this.editorReturn = editorReturn;
@@ -111,6 +112,8 @@ final class PlayScreen implements Screen {
         }
         if (animStep == null) return;
         animElapsed += dt;
+        // 흡인 단계음은 이 프레임 진행에 맞춰 울린다(이 호출이 빠지면 자기장 소리만 사라진다).
+        magnetPhases.advance(animStep, animElapsed, animationMillis());
         if (animElapsed >= animationMillis()) {
             animStep = null;
             if (session.isCleared()) {
@@ -133,7 +136,6 @@ final class PlayScreen implements Screen {
             blocked = null;
             animStep = r;
             animElapsed = 0;
-            soundedPhase = 0;
             playMoveSound(r);
             if (r.goalOpened()) {
                 app.notify(r.openedGoalOrder() + "번 목표가 열렸습니다 · 상자를 넣으세요");
@@ -157,21 +159,9 @@ final class PlayScreen implements Screen {
         if (r.goalOpened()) app.sound().play(Sfx.GOAL);
     }
 
-    /** 자기장이 끌어당긴 상자가 한 단계씩 움직일 때마다 낮은 험을 울린다(첫 단계는 플레이어 이동음이 이미 났다). */
-    private void playMagnetPhases() {
-        if (animStep == null || animStep.phases().isEmpty()) return;
-        int total = animStep.phases().size();
-        int index = (int) Math.min(total - 1, animElapsed * total / Math.max(1, animationMillis()));
-        while (soundedPhase < index) {
-            soundedPhase++;
-            app.sound().play(Sfx.MAGNET);
-        }
-    }
-
     private void finishAnim() {
         animStep = null;
         pending = null;
-        soundedPhase = 0;
         if (session.isCleared() && mode == Mode.PLAYING) onCleared();
     }
 

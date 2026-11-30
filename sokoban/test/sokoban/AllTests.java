@@ -118,6 +118,7 @@ public final class AllTests {
         test("사운드: BGM 루프 길이·음압·이음매", sokoban.audio.SoundTest::bgmLoop);
         test("사운드: 음량 경계·최소 간격·무출력 안전", sokoban.audio.SoundTest::volumeClampAndSafeNoAudio);
         test("사운드: 믹서가 BGM 음량을 곱한다(0%=무음)", sokoban.audio.SoundTest::mixerAppliesVolume);
+        test("화면: 자기장 흡인이 단계마다 험을 울린다(회귀)", sokoban.ui.MagnetSfxTest::magnetPhasesSound);
         test("우주 지도: 행성이 위·아래 지그재그, 간격 일정", sokoban.ui.SpaceMapTest::zigzagLayout);
         test("우주 지도: 로켓은 목표까지 한 행성씩만 이동", sokoban.ui.SpaceMapTest::rocketMovesOneNodeAtATime);
         test("우주 지도: 이동 중 목표가 바뀌면 되돌아 뜀", sokoban.ui.SpaceMapTest::rocketReversesMidHop);

@@ -6,6 +6,7 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Properties;
 
 /**
@@ -14,7 +15,8 @@ import java.util.Properties;
  * 사운드 항목(bgmEnabled·sfxEnabled·bgmVolume·sfxVolume)이 없는 옛 설정 파일도 그대로 읽는다.
  */
 public final class GameSettings {
-    public static final String[] SPEED_NAMES = {"느리게", "보통", "빠르게"};
+    /** 애니메이션 속도 이름(느리게·보통·빠르게). 밖에서 고칠 수 없는 목록으로 공개한다. */
+    public static final List<String> SPEED_NAMES = List.of("느리게", "보통", "빠르게");
     private static final long[] SPEED_MS = {170, 110, 70};
 
     /** 음량 범위(%). */
