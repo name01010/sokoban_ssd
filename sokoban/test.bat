@@ -12,7 +12,7 @@ del test-sources.txt
 if errorlevel 1 exit /b 1
 
 echo [1/3] sokoban.AllTests
-java -Dfile.encoding=UTF-8 -cp "out;out-test" sokoban.AllTests
+java -Dfile.encoding=UTF-8 -Dsokoban.sound=off -cp "out;out-test" sokoban.AllTests
 if errorlevel 1 exit /b 1
 
 echo [2/3] sokoban.editor.EditorSmokeTest

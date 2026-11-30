@@ -112,6 +112,12 @@ public final class AllTests {
         test("설정 창: 틀린 테스트 코드는 기록을 바꾸지 않는다", sokoban.ui.SettingsTest::testCodeRejectsWrongCode);
         test("설정 창: 코드 입력판의 Backspace·Esc·자릿수 제한", sokoban.ui.SettingsTest::testCodeTypingKeys);
         test("설정 창: 마우스로도 테스트 코드를 입력·적용", sokoban.ui.SettingsTest::mouseTestCodeEntry);
+        test("설정: 사운드 저장·복원·클램프·옛 파일 호환", sokoban.ui.SettingsTest::soundSettingsPersist);
+        test("설정 창: 사운드 토글·음량 −/+·막대", sokoban.ui.SettingsTest::soundRowsToggleAndAdjust);
+        test("사운드: 효과음 9종 파형 합성", sokoban.audio.SoundTest::sfxWaveforms);
+        test("사운드: BGM 루프 길이·음압·이음매", sokoban.audio.SoundTest::bgmLoop);
+        test("사운드: 음량 경계·최소 간격·무출력 안전", sokoban.audio.SoundTest::volumeClampAndSafeNoAudio);
+        test("사운드: 믹서가 BGM 음량을 곱한다(0%=무음)", sokoban.audio.SoundTest::mixerAppliesVolume);
         test("우주 지도: 행성이 위·아래 지그재그, 간격 일정", sokoban.ui.SpaceMapTest::zigzagLayout);
         test("우주 지도: 로켓은 목표까지 한 행성씩만 이동", sokoban.ui.SpaceMapTest::rocketMovesOneNodeAtATime);
         test("우주 지도: 이동 중 목표가 바뀌면 되돌아 뜀", sokoban.ui.SpaceMapTest::rocketReversesMidHop);

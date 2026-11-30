@@ -1,5 +1,7 @@
 package sokoban.ui;
 
+import sokoban.audio.Sfx;
+import sokoban.audio.SoundManager;
 import sokoban.config.GameConfig;
 import sokoban.level.LevelRepository;
 import sokoban.save.GameSettings;
@@ -29,6 +31,8 @@ public final class App {
     public final LevelRepository repo;
     public final SaveStore save;
     public final GameSettings settings;
+    /** 합성 사운드 엔진(효과음 + 우주 BGM). 오디오 장치가 없으면 스스로 꺼진다. */
+    private final SoundManager sound = new SoundManager();
     private SettingsOverlay overlay;
     final JFrame frame = new JFrame("2.5D 소코반");
     private final Canvas canvas = new Canvas();
@@ -48,6 +52,11 @@ public final class App {
         if (save.loadWarning() != null) System.err.println("[저장 경고] " + save.loadWarning());
     }
 
+    /** 효과음·BGM 재생기(화면들이 효과음을 낼 때 쓴다). */
+    SoundManager sound() {
+        return sound;
+    }
+
     public void start() {
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setContentPane(canvas);
@@ -55,6 +64,15 @@ public final class App {
         frame.pack();
         frame.setMinimumSize(new Dimension(640, 480));
         frame.setLocationRelativeTo(null);
+        // 설정대로 BGM을 시작하고, 창을 닫거나 프로세스가 끝나면 오디오를 정리한다.
+        syncSound();
+        frame.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                sound.close();
+            }
+        });
+        Runtime.getRuntime().addShutdownHook(new Thread(sound::close, "sokoban-audio-close"));
         showMainMenu();
         if (!repo.errors.isEmpty()) {
             notify("레벨 파일 오류 " + repo.errors.size() + "건: " + repo.errors.get(0));
@@ -93,6 +111,9 @@ public final class App {
                 () -> { settings.toggleBlockFlash(); persistSettings(); }));
         rows.add(SettingsOverlay.Row.option("층 강조 기본값", () -> settings.layerFocusDefault() ? "켜짐" : "꺼짐",
                 () -> { settings.toggleLayerFocusDefault(); persistSettings(); }));
+        rows.add(SettingsOverlay.separator());
+        rows.addAll(SoundSettings.rows(settings, this::onSoundChanged));
+        rows.add(SettingsOverlay.separator());
         rows.add(SettingsOverlay.Row.option("창 크기", () -> maximized() ? "최대화" : "기본",
                 () -> frame.setExtendedState(maximized() ? JFrame.NORMAL : JFrame.MAXIMIZED_BOTH)));
         rows.add(SettingsOverlay.Row.option("설정 기본값으로", () -> "실행",
@@ -103,7 +124,18 @@ public final class App {
                 "모든 레벨의 클리어 기록(별·점수·최소 이동)이 삭제되고\n레벨 해금도 처음 상태로 돌아갑니다.\n이 작업은 되돌릴 수 없습니다. 계속할까요?",
                 this::resetProgress));
         if (context.isEmpty()) rows.add(SettingsOverlay.Row.action("닫기", this::closeSettings));
-        overlay = new SettingsOverlay(rows, this::closeSettings);
+        overlay = new SettingsOverlay(rows, this::closeSettings, () -> sound.play(Sfx.CLICK));
+    }
+
+    /** 설정 창에서 사운드 항목을 바꿨을 때: 파일에 저장하고 바로 재생에 반영한다. */
+    private void onSoundChanged() {
+        persistSettings();
+        syncSound();
+    }
+
+    /** 설정 값 네 가지를 오디오 엔진에 반영한다(BGM 토글·음량, 효과음 토글·음량). */
+    private void syncSound() {
+        sound.apply(settings.bgmEnabled(), settings.bgmVolume(), settings.sfxEnabled(), settings.sfxVolume());
     }
 
     void closeSettings() {

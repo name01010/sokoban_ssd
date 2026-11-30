@@ -8,7 +8,7 @@ rm -rf out-test && mkdir -p out-test
 javac -encoding UTF-8 -cp out -d out-test $(find test -name '*.java')
 
 echo "[1/3] sokoban.AllTests"
-java -Dfile.encoding=UTF-8 -cp "out${SEP}out-test" sokoban.AllTests
+java -Dfile.encoding=UTF-8 -Dsokoban.sound=off -cp "out${SEP}out-test" sokoban.AllTests
 
 echo "[2/3] sokoban.editor.EditorSmokeTest"
 java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "out${SEP}out-test" sokoban.editor.EditorSmokeTest

@@ -11,15 +11,28 @@ import java.util.Properties;
 /**
  * 사용자 설정(Esc 설정 창). 진행 기록과 다른 파일(settings.properties)에 저장한다.
  * 파일이 없거나 손상되면 기본값으로 시작하며, 잘못된 값 하나는 그 항목만 기본값으로 대체한다.
+ * 사운드 항목(bgmEnabled·sfxEnabled·bgmVolume·sfxVolume)이 없는 옛 설정 파일도 그대로 읽는다.
  */
 public final class GameSettings {
     public static final String[] SPEED_NAMES = {"느리게", "보통", "빠르게"};
     private static final long[] SPEED_MS = {170, 110, 70};
 
+    /** 음량 범위(%). */
+    public static final int VOLUME_MIN = 0;
+    public static final int VOLUME_MAX = 100;
+    /** 배경음악 기본 음량(%). 은은하게 깔리도록 효과음보다 낮다. */
+    public static final int DEFAULT_BGM_VOLUME = 70;
+    /** 효과음 기본 음량(%). */
+    public static final int DEFAULT_SFX_VOLUME = 80;
+
     private final Path file;
     private int speed = 1;
     private boolean blockFlash = true;
     private boolean layerFocusDefault = false;
+    private boolean bgmEnabled = true;
+    private boolean sfxEnabled = true;
+    private int bgmVolume = DEFAULT_BGM_VOLUME;
+    private int sfxVolume = DEFAULT_SFX_VOLUME;
 
     public GameSettings(Path file) {
         this.file = file;
@@ -49,6 +62,20 @@ public final class GameSettings {
         }
         blockFlash = !"false".equalsIgnoreCase(p.getProperty("blockFlash", "true").trim());
         layerFocusDefault = "true".equalsIgnoreCase(p.getProperty("layerFocusDefault", "false").trim());
+        bgmEnabled = !"false".equalsIgnoreCase(p.getProperty("bgmEnabled", "true").trim());
+        sfxEnabled = !"false".equalsIgnoreCase(p.getProperty("sfxEnabled", "true").trim());
+        bgmVolume = volume(p.getProperty("bgmVolume"), DEFAULT_BGM_VOLUME);
+        sfxVolume = volume(p.getProperty("sfxVolume"), DEFAULT_SFX_VOLUME);
+    }
+
+    /** 저장된 음량을 읽는다. 숫자가 아니면 기본값, 범위를 벗어나면 0~100으로 자른다. */
+    private static int volume(String raw, int fallback) {
+        if (raw == null) return fallback;
+        try {
+            return Math.max(VOLUME_MIN, Math.min(VOLUME_MAX, Integer.parseInt(raw.trim())));
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     public int speed() {
@@ -68,6 +95,24 @@ public final class GameSettings {
         return layerFocusDefault;
     }
 
+    public boolean bgmEnabled() {
+        return bgmEnabled;
+    }
+
+    public boolean sfxEnabled() {
+        return sfxEnabled;
+    }
+
+    /** 배경음악 음량(0~100%). */
+    public int bgmVolume() {
+        return bgmVolume;
+    }
+
+    /** 효과음 음량(0~100%). */
+    public int sfxVolume() {
+        return sfxVolume;
+    }
+
     public void cycleSpeed() {
         speed = (speed + 1) % SPEED_MS.length;
     }
@@ -80,11 +125,37 @@ public final class GameSettings {
         layerFocusDefault = !layerFocusDefault;
     }
 
+    public void toggleBgm() {
+        bgmEnabled = !bgmEnabled;
+    }
+
+    public void toggleSfx() {
+        sfxEnabled = !sfxEnabled;
+    }
+
+    /** 배경음악 음량을 정한다. 범위를 벗어난 값은 0~100으로 자른다. */
+    public void setBgmVolume(int percent) {
+        bgmVolume = clampVolume(percent);
+    }
+
+    /** 효과음 음량을 정한다. 범위를 벗어난 값은 0~100으로 자른다. */
+    public void setSfxVolume(int percent) {
+        sfxVolume = clampVolume(percent);
+    }
+
+    private static int clampVolume(int percent) {
+        return Math.max(VOLUME_MIN, Math.min(VOLUME_MAX, percent));
+    }
+
     /** 기본값으로 되돌린다(저장은 save()). */
     public void resetToDefaults() {
         speed = 1;
         blockFlash = true;
         layerFocusDefault = false;
+        bgmEnabled = true;
+        sfxEnabled = true;
+        bgmVolume = DEFAULT_BGM_VOLUME;
+        sfxVolume = DEFAULT_SFX_VOLUME;
     }
 
     public void save() throws IOException {
@@ -93,6 +164,10 @@ public final class GameSettings {
         p.setProperty("animSpeed", String.valueOf(speed));
         p.setProperty("blockFlash", String.valueOf(blockFlash));
         p.setProperty("layerFocusDefault", String.valueOf(layerFocusDefault));
+        p.setProperty("bgmEnabled", String.valueOf(bgmEnabled));
+        p.setProperty("sfxEnabled", String.valueOf(sfxEnabled));
+        p.setProperty("bgmVolume", String.valueOf(bgmVolume));
+        p.setProperty("sfxVolume", String.valueOf(sfxVolume));
         Path parent = file.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
         try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
