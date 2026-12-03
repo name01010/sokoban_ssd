@@ -58,6 +58,7 @@ public final class App {
         this.repo = LevelRepository.load(home.resolve("levels"), config);
         this.save = new SaveStore(SaveStore.defaultFile());
         this.settings = new GameSettings(GameSettings.defaultFile());
+        PlayerColors.load(clearedCount());
         config.warnings.forEach(w -> System.err.println("[설정 경고] " + w));
         repo.errors.forEach(e -> System.err.println("[레벨 오류] " + e));
         if (save.loadWarning() != null) System.err.println("[저장 경고] " + save.loadWarning());
@@ -116,6 +117,14 @@ public final class App {
     void openSettings(java.util.List<SettingsOverlay.Row> context) {
         var rows = new java.util.ArrayList<SettingsOverlay.Row>(context);
         if (!rows.isEmpty()) rows.add(SettingsOverlay.separator());
+                // 색 변경은 플레이 중이 아닌 화면(메인 메뉴·레벨 선택)에서만 연다
+        if (!(screen instanceof PlayScreen)) {
+            rows.add(SettingsOverlay.Row.swatches("플레이어 색",
+                    new SettingsOverlay.Swatch(PlayerColors.ALL, this::clearedCount,
+                            PlayerColors::selected, PlayerColors::select)));
+            rows.add(SettingsOverlay.separator());
+        }
+
         rows.add(SettingsOverlay.Row.option("애니메이션 속도", () -> GameSettings.SPEED_NAMES.get(settings.speed()),
                 () -> { settings.cycleSpeed(); persistSettings(); }));
         rows.add(SettingsOverlay.Row.option("막힌 칸 번쩍임", () -> settings.blockFlash() ? "켜짐" : "꺼짐",
@@ -191,6 +200,7 @@ public final class App {
 
     private void resetProgress() {
         save.clearAll();
+        PlayerColors.select(0);
         try {
             save.save();
             notify("진행 기록을 초기화했습니다.");
@@ -272,6 +282,13 @@ public final class App {
     void startLevel(int index) {
         enterScene(BgmTrack.PLAY);
         setScreen(new PlayScreen(this, index));
+    }
+
+        /** 지금까지 클리어한 레벨 수(플레이어 색 해금 기준). */
+    int clearedCount() {
+        int c = 0;
+        for (var lv : repo.levels) if (save.cleared(lv.id)) c++;
+        return c;
     }
 
     /** 이전 레벨을 별 1개 이상으로 클리어하면 해금 (FR-5.7). */

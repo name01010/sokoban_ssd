@@ -36,27 +36,27 @@ final class SettingsOverlay implements Screen {
      * code가 있으면 코드 입력판을 띄운다(제출하면 결과 메시지를 돌려받는다).
      */
     record Row(String label, Supplier<String> value, Runnable action, boolean danger, String confirm,
-               Function<String, CodeResult> code, Slider slider) {
+           Function<String, CodeResult> code, Slider slider, Swatch swatch) {
         static Row action(String label, Runnable action) {
-            return new Row(label, null, action, false, null, null, null);
+            return new Row(label, null, action, false, null, null, null, null);
         }
 
         static Row option(String label, Supplier<String> value, Runnable action) {
-            return new Row(label, value, action, false, null, null, null);
+            return new Row(label, value, action, false, null, null, null, null);
         }
 
         static Row danger(String label, String confirm, Runnable action) {
-            return new Row(label, null, action, true, confirm, null, null);
+            return new Row(label, null, action, true, confirm, null, null, null);
         }
 
         /** 누르면 숫자 입력판이 열린다. Enter/확인으로 제출하고, 결과 메시지는 설정 창 아래에 남는다. */
         static Row code(String label, Function<String, CodeResult> onSubmit) {
-            return new Row(label, null, null, false, null, onSubmit, null);
+            return new Row(label, null, null, false, null, onSubmit, null, null);
         }
 
         /** 누르면 −/+·막대로 음량을 조절하는 줄. */
         static Row slider(String label, int min, int max, int step, IntSupplier value, IntConsumer set) {
-            return new Row(label, null, null, false, null, null, new Slider(min, max, step, value, set));
+            return new Row(label, null, null, false, null, null, new Slider(min, max, step, value, set), null);
         }
 
         boolean isCode() {
@@ -66,12 +66,21 @@ final class SettingsOverlay implements Screen {
         boolean isSlider() {
             return slider != null;
         }
+
+                static Row swatches(String label, Swatch swatch) {
+            return new Row(label, null, null, false, null, null, null, swatch);
+        }
+
+        boolean isSwatch() {
+            return swatch != null;
+        }
+       
     }
 
     /**
      * 수치 조절 줄(음량). −/+ 버튼·막대 클릭·←→ 키로 값을 바꾼다. value는 표시할 현재 값, set은 새 값을 받는다.
      */
-    record Slider(int min, int max, int step, IntSupplier value, IntConsumer set) {
+        record Slider(int min, int max, int step, IntSupplier value, IntConsumer set) {
         int clamped(int v) {
             return Math.max(min, Math.min(max, v));
         }
@@ -88,11 +97,17 @@ final class SettingsOverlay implements Screen {
         }
     }
 
+    /** 색 견본 줄. cleared = 클리어한 레벨 수, selected = 지금 쓰는 색 번호, choose = 색 선택. */
+    record Swatch(List<PlayerColors.Entry> entries, IntSupplier cleared, IntSupplier selected, IntConsumer choose) {
+    }
+
+
     /** 코드 자릿수. 입력판은 이 자릿수까지만 받는다. */
     static final int CODE_LENGTH = 6;
 
     /** 제목 줄 구분선처럼 쓰는 소제목. */
-    private static final Row SEPARATOR = new Row(null, null, null, false, null, null, null);
+    private static final Row SEPARATOR = new Row(null, null, null, false, null, null, null, null);
+
 
     private final List<Row> rows;
     private final Runnable onClose;
@@ -111,6 +126,14 @@ final class SettingsOverlay implements Screen {
     private Row pending;
     private int confirmSel;
     private final Rectangle[] confirmBoxes = {new Rectangle(), new Rectangle()};
+    /** 상단 주요 항목(계속/초기화/레벨선택/메뉴)의 줄 높이·글자 배율. */
+    private static final double TOP_SCALE = 1.5;
+    private final int firstSeparator;
+    private static final int SWATCH_H = 76;
+    private final int swatchRow;
+    private final Rectangle[] swatchBoxes;
+    private int swatchCursor;
+
     // 코드 입력판
     private final int codeRow;
     private boolean typing;
@@ -145,6 +168,28 @@ final class SettingsOverlay implements Screen {
             }
         }
         codeRow = found;
+        int sep = -1;
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i) == SEPARATOR) {
+                sep = i;
+                break;
+            }
+        }
+        firstSeparator = sep;
+
+                int sw = -1;
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).isSwatch()) {
+                sw = i;
+                break;
+            }
+        }
+        swatchRow = sw;
+        int cnt = sw < 0 ? 0 : rows.get(sw).swatch().entries().size();
+        swatchBoxes = new Rectangle[cnt];
+        for (int k = 0; k < cnt; k++) swatchBoxes[k] = new Rectangle();
+        if (sw >= 0) swatchCursor = rows.get(sw).swatch().selected().getAsInt();
+
         selected = firstSelectable(0, 1);
     }
 
@@ -161,6 +206,14 @@ final class SettingsOverlay implements Screen {
     static Row separator() {
         return SEPARATOR;
     }
+
+        /** 상단 주요 항목인가: 첫 구분선 위의 단순 동작 줄. 구분선이 없으면 단순 동작 줄 전부. */
+    private boolean isPrimary(int i) {
+        Row r = rows.get(i);
+        if (r == SEPARATOR || r.isSlider() || r.isCode() || r.isSwatch() || r.value() != null) return false;
+        return firstSeparator < 0 ? !r.danger() : i < firstSeparator;
+    }
+
 
     /** 마지막으로 그린 i번째 행의 영역(테스트용). */
     Rectangle rowBox(int i) {
@@ -256,6 +309,7 @@ final class SettingsOverlay implements Screen {
             case KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT -> {
                 Row r = rows.get(selected);
                 if (r.isSlider()) adjust(r, k == KeyEvent.VK_RIGHT ? r.slider().step() : -r.slider().step());
+                else if (r.isSwatch()) moveCursor(k == KeyEvent.VK_RIGHT ? 1 : -1);
                 else if (r.value() != null) activate(selected);
             }
             case KeyEvent.VK_HOME, KeyEvent.VK_END -> {
@@ -278,7 +332,7 @@ final class SettingsOverlay implements Screen {
         return -1;
     }
 
-    @Override
+        @Override
     public void mouseMoved(int x, int y) {
         if (typing) {
             if (codeBoxes[0].contains(x, y)) confirmSel = 0;
@@ -292,6 +346,9 @@ final class SettingsOverlay implements Screen {
         if (!listRect.contains(x, y)) return;   // 스크롤로 가려진 줄은 고르지 않는다
         for (int i = 0; i < boxes.length; i++) {
             if (rows.get(i) != SEPARATOR && boxes[i].contains(x, y)) selected = i;
+        }
+        for (int k = 0; k < swatchBoxes.length; k++) {
+            if (swatchBoxes[k].contains(x, y)) swatchCursor = k;
         }
     }
 
@@ -307,7 +364,7 @@ final class SettingsOverlay implements Screen {
         g.fillRoundRect(x, y, 5, thumb, 4, 4);
     }
 
-    @Override
+        @Override
     public void mouseClicked(int x, int y) {
         if (typing) {
             if (codeBoxes[0].contains(x, y)) cancelTyping();
@@ -329,6 +386,15 @@ final class SettingsOverlay implements Screen {
                 if (!listRect.contains(x, y)) return;   // 스크롤로 가려진 줄은 누를 수 없다
                 selected = i;
                 Row r = rows.get(i);
+                if (r.isSwatch()) {
+                    for (int k = 0; k < swatchBoxes.length; k++) {
+                        if (swatchBoxes[k].contains(x, y)) {
+                            swatchCursor = k;
+                            chooseCursor();
+                        }
+                    }
+                    return;
+                }
                 if (r.isSlider()) {
                     Slider s = r.slider();
                     if (sliderMinus[i].contains(x, y)) adjust(r, -s.step());
@@ -346,9 +412,86 @@ final class SettingsOverlay implements Screen {
         }
     }
 
+        private void moveCursor(int d) {
+        if (swatchBoxes.length > 0) swatchCursor = Math.floorMod(swatchCursor + d, swatchBoxes.length);
+    }
+
+    /** 커서가 가리키는 색을 고른다. 잠긴 색은 무시한다. */
+    private void chooseCursor() {
+        if (swatchRow < 0) return;
+        Swatch s = rows.get(swatchRow).swatch();
+        if (s.cleared().getAsInt() < s.entries().get(swatchCursor).unlockAt()) return;
+        if (s.selected().getAsInt() != swatchCursor) {
+            s.choose().accept(swatchCursor);
+            click();
+        }
+    }
+
+    /** 색 견본 줄: 견본 칸들, 사용 중 표시(흰 테두리), 잠금(자물쇠), 아래 한 줄 안내. */
+    private void paintSwatches(Graphics2D g, Row r, Rectangle b, boolean sel) {
+        Swatch s = r.swatch();
+        var list = s.entries();
+        int cleared = s.cleared().getAsInt();
+        int chosen = s.selected().getAsInt();
+        int n = list.size();
+
+        g.setFont(Theme.font(Font.BOLD, 15f));
+        g.setColor(sel ? Color.WHITE : Theme.TEXT);
+        g.drawString(r.label(), b.x + 16, b.y + 24);
+
+        int gap = 10;
+        int size = Math.min(34, (b.width - 32 - (n - 1) * gap) / n);
+        int total = n * size + (n - 1) * gap;
+        int x0 = b.x + (b.width - total) / 2, y0 = b.y + 32;
+        for (int k = 0; k < n; k++) {
+            var e = list.get(k);
+            boolean locked = cleared < e.unlockAt();
+            Rectangle sb = swatchBoxes[k];
+            sb.setBounds(x0 + k * (size + gap), y0, size, size);
+            g.setColor(locked ? Theme.PANEL_LOCK : e.color());
+            g.fillRoundRect(sb.x, sb.y, size, size, 10, 10);
+            if (k == chosen) {
+                g.setColor(Color.WHITE);
+                g.setStroke(new BasicStroke(3f));
+                g.drawRoundRect(sb.x - 3, sb.y - 3, size + 6, size + 6, 14, 14);
+            } else if (sel && k == swatchCursor) {
+                g.setColor(Theme.ACCENT);
+                g.setStroke(new BasicStroke(2f));
+                g.drawRoundRect(sb.x - 3, sb.y - 3, size + 6, size + 6, 14, 14);
+            } else {
+                g.setColor(Theme.shade(Theme.PANEL, 1.4));
+                g.setStroke(new BasicStroke(1f));
+                g.drawRoundRect(sb.x, sb.y, size, size, 10, 10);
+            }
+            g.setStroke(new BasicStroke(1f));
+            if (locked) {
+                double cx = sb.x + size / 2.0, cy = sb.y + size / 2.0;
+                g.setColor(Theme.TEXT_DIM);
+                g.setStroke(new BasicStroke(2f));
+                g.draw(new java.awt.geom.Arc2D.Double(cx - 5, cy - 11, 10, 10, 0, 180, java.awt.geom.Arc2D.OPEN));
+                g.fill(new java.awt.geom.RoundRectangle2D.Double(cx - 8, cy - 5, 16, 12, 3, 3));
+                g.setStroke(new BasicStroke(1f));
+            }
+        }
+        // 안내 문구: 잠긴 색은 해금 조건만, 열린 색은 이름만 보여 준다
+        int shown = sel ? swatchCursor : chosen;
+        var e = list.get(shown);
+        boolean lockedShown = cleared < e.unlockAt();
+        g.setFont(Theme.font(Font.PLAIN, 13f));
+        g.setColor(lockedShown ? Theme.TEXT_DIM : Theme.ACCENT);
+        String msg = lockedShown ? e.unlockAt() + "레벨 클리어 시 해금"
+                : e.name() + (shown == chosen ? " (사용 중)" : "");
+        Gfx.centered(g, msg, b.x + b.width / 2, b.y + b.height - 10);
+    }
+
     private void activate(int i) {
         Row r = rows.get(i);
         if (r == SEPARATOR) return;
+        if (r.isSwatch()) {
+            chooseCursor();
+            return;
+        }
+
         if (r.isSlider()) {
             adjust(r, r.slider().step());     // Enter/Space는 한 단계 올린다
             return;
@@ -413,22 +556,34 @@ final class SettingsOverlay implements Screen {
         g.setColor(new Color(0, 0, 0, 170));
         g.fillRect(0, 0, w, h);
 
-        int pw = Math.min(w - 20, 540);
+                int pw = Math.min(w - 20, 540);
         int n = rows.size();
         int head = 70, foot = status == null ? 36 : 64;
-        // 항목이 많으면(플레이 화면: 19줄) 간격·줄 높이를 줄이고, 그래도 넘치면 목록만 스크롤한다.
         int gap = n > 14 ? 6 : 8;
         int usable = Math.max(120, h - 20 - head - foot);
-        int rowH = (int) Math.max(22, Math.min(46, (usable - (n - 1) * gap) / (double) n));
-        int content = n * rowH + (n - 1) * gap;
+        // 상단 주요 항목은 TOP_SCALE배, 색 견본 줄은 SWATCH_H 고정, 나머지는 기존 방식
+        int topCount = 0;
+        for (int i = 0; i < n; i++) if (isPrimary(i)) topCount++;
+        int swatchCount = swatchRow >= 0 ? 1 : 0;
+        double weight = (n - topCount - swatchCount) + topCount * TOP_SCALE;
+        int rowH = (int) Math.max(22, Math.min(46,
+                (usable - (n - 1) * gap - swatchCount * SWATCH_H) / weight));
+        int topH = (int) Math.min(60, Math.round(rowH * TOP_SCALE));
+        int[] hs = new int[n];
+        int[] tops = new int[n];
+        int content = 0;
+        for (int i = 0; i < n; i++) {
+            hs[i] = isPrimary(i) ? topH : i == swatchRow ? SWATCH_H : rowH;
+            tops[i] = content;
+            content += hs[i] + (i < n - 1 ? gap : 0);
+        }
         int ph = Math.min(h - 20, head + content + foot);
         int px = (w - pw) / 2, py = Math.max(10, (h - ph) / 2);
         int listH = Math.max(1, ph - head - foot);
         int maxScroll = Math.max(0, content - listH);
-        // 선택한 줄이 목록 안에 보이도록 스크롤을 맞춘다(작은 창에서 목록이 길 때).
-        int selTop = selected * (rowH + gap);
+        int selTop = tops[selected];
         if (selTop - scroll < 0) scroll = selTop;
-        if (selTop + rowH - scroll > listH) scroll = selTop + rowH - listH;
+        if (selTop + hs[selected] - scroll > listH) scroll = selTop + hs[selected] - listH;
         scroll = Math.max(0, Math.min(maxScroll, scroll));
         listRect.setBounds(px + 8, py + head, pw - 16, listH);
 
@@ -446,14 +601,16 @@ final class SettingsOverlay implements Screen {
         for (int i = 0; i < n; i++) {
             Row r = rows.get(i);
             Rectangle b = boxes[i];
+            int rh = hs[i];
             if (r == SEPARATOR) {
                 b.setBounds(0, 0, 0, 0);
                 g.setColor(Theme.shade(Theme.PANEL, 1.6));
-                g.drawLine(px + 24, y + rowH / 2, px + pw - 24, y + rowH / 2);
-                y += rowH + gap;
+                g.drawLine(px + 24, y + rh / 2, px + pw - 24, y + rh / 2);
+                y += rh + gap;
                 continue;
             }
-            b.setBounds(px + 24, y, pw - 48, rowH);
+            boolean primary = isPrimary(i);
+            b.setBounds(px + 24, y, pw - 48, rh);
             boolean sel = i == selected && pending == null && !typing;
             g.setColor(sel ? Theme.PANEL_SEL : Theme.shade(Theme.PANEL, 0.8));
             g.fillRoundRect(b.x, b.y, b.width, b.height, 14, 14);
@@ -461,11 +618,17 @@ final class SettingsOverlay implements Screen {
                 g.setColor(Theme.ACCENT);
                 g.drawRoundRect(b.x, b.y, b.width, b.height, 14, 14);
             }
-            g.setFont(Theme.font(Font.BOLD, Math.max(13f, rowH * 0.42f)));
+            // 색 견본 줄은 전용 메서드로 그리고 다음 줄로 넘어간다
+            if (r.isSwatch()) {
+                paintSwatches(g, r, b, sel);
+                y += rh + gap;
+                continue;
+            }
+            g.setFont(Theme.font(Font.BOLD, primary ? Math.max(20f, rh * 0.5f) : Math.max(13f, rh * 0.42f)));
             FontMetrics fm = g.getFontMetrics();
-            int base = b.y + (rowH + fm.getAscent() - fm.getDescent()) / 2;
+            int base = b.y + (rh + fm.getAscent() - fm.getDescent()) / 2;
             g.setColor(r.danger() ? Theme.BLOCKED : (sel ? Color.WHITE : Theme.TEXT));
-            g.drawString(r.label(), b.x + 16, base);
+            g.drawString(r.label(), b.x + (primary ? 20 : 16), base);
             if (r.value() != null) {
                 String v = "◀ " + r.value().get() + " ▶";
                 g.setColor(Theme.ACCENT);
@@ -477,8 +640,10 @@ final class SettingsOverlay implements Screen {
                 String v = "Enter";
                 g.drawString(v, b.x + b.width - 16 - fm.stringWidth(v), base);
             }
-            y += rowH + gap;
+            y += rh + gap;
         }
+        g.setClip(clip);
+
         g.setClip(clip);
         if (maxScroll > 0) paintScrollbar(g, px + pw, py + head, listH, content);
         if (status != null) {

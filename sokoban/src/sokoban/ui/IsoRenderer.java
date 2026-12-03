@@ -277,7 +277,7 @@ final class IsoRenderer {
             final double x = lv.x(idx), y = lv.y(idx), z = lv.z(idx);
             final double key = depth(x + 0.5, y + 0.5, layerBase(z) + 0.5);
             switch (tt) {
-                case WALL -> items.add(new Item(key, 0, () -> cube(g, x, y, z, wallColor, 0.55f)));
+                case WALL -> items.add(new Item(key, 0, () -> cube(g, x, y, z, wallColor, 0.6f)));
                 case HOLE -> {
                     boolean open = st.isHole(idx)
                             || (anim != null && vanish && idx == pushedTo && anim.t() < 1);
@@ -336,7 +336,7 @@ final class IsoRenderer {
             final Color c = lv.tile(b) == TileType.GOAL ? Theme.BLOCK_ON_GOAL : st.isIron(b) ? Theme.IRON : Theme.BLOCK;
             final boolean held = Engine.isMagnetHeld(lv, st, b);
             items.add(new Item(depth(x + 0.5, y + 0.5, layerBase(z) + 0.5), 1, () -> {
-                cube(g, x, y, z, c, 1f);
+                crate(g, x, y, z, c, 1f,st.isIron(b));
                 if (held) magneticGlow(g, x, y, z, true);
             }));
         }
@@ -348,7 +348,7 @@ final class IsoRenderer {
             // 흡인 중인 상자에 고정 표시가 먼저 붙지 않도록, 도착한 뒤에만 표시한다.
             final boolean held = !vanish && t >= .999 && Engine.isMagnetHeld(lv, st, pushedTo);
             items.add(new Item(depth(fx + 0.5, fy + 0.5, layerBase(fz) + 0.5), 1, () -> {
-                cube(g, fx, fy, fz, fin ? Theme.BLOCK_ON_GOAL : iron ? Theme.IRON : Theme.BLOCK, a);
+                crate(g, fx, fy, fz, fin ? Theme.BLOCK_ON_GOAL : iron ? Theme.IRON : Theme.BLOCK, a, iron);
                 if (held) magneticGlow(g, fx, fy, fz, true);
             }));
         }
@@ -591,6 +591,54 @@ final class IsoRenderer {
         }
     }
 
+       /** 상자 모양. iron이 true면 철 상자(위·아래는 민무늬, 옆면은 이음선+리벳 띠), 아니면 나무 상자. */
+    private void crate(Graphics2D g, double x, double y, double z, Color base, float alpha, boolean iron) {
+        cube(g, x, y, z, base, alpha);
+        float a = alpha * layerAlpha(z);
+        if (a <= 0.02f) return;
+        float w = (float) Math.max(1.0, S * scale * 0.035);   // 선 굵기
+        for (int[] n : FACE_N) {
+            if (!facing(n[0], n[1], n[2])) continue;
+            double[][] f = faceCorners(x, y, z, n);
+            double lum = 0.45 + 0.6 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+
+            if (iron) {
+                if (n[2] != 0) continue;                       // 위·아래 면: 그냥 회색
+                Color dark = alpha(Theme.shade(base, lum * 0.5), Math.min(1f, a));
+                // 가로 이음선: 위에서 4 : 아래로 6 지점 (v=0이 아래, 1이 위)
+                g.setStroke(new BasicStroke(w * 0.8f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+                g.setColor(dark);
+                line(g, uv(f, 0, .55), uv(f, 1, .55));
+                // 이음선 바로 아래의 리벳 줄. 옆면끼리 간격이 이어지도록 양 끝을 0.04 / 0.96에 둔다.
+                double r = Math.max(1.0, S * scale * 0.022);
+                g.setColor(alpha(Theme.shade(base, lum * 0.65), Math.min(1f, a)));
+                for (int i = 0; i < 12; i++) {
+                    double[] p = uv(f, 0.04 + i * (0.92 / 11), .44);
+                    g.fill(new java.awt.geom.Ellipse2D.Double(p[0] - r, p[1] - r, r * 2, r * 2));
+                }
+                continue;
+            }
+
+            g.setStroke(new BasicStroke(w, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+            g.setColor(alpha(Theme.shade(base, lum * 0.55), Math.min(1f, a)));
+            g.draw(poly(uv(f, .2, .2), uv(f, .8, .2), uv(f, .8, .8), uv(f, .2, .8)));
+            line(g, uv(f, .38, .2), uv(f, .8, .62));
+            line(g, uv(f, .2, .38), uv(f, .62, .8));
+            line(g, uv(f, 0, 0), uv(f, .2, .2));
+            line(g, uv(f, 1, 0), uv(f, .8, .2));
+            line(g, uv(f, 1, 1), uv(f, .8, .8));
+            line(g, uv(f, 0, 1), uv(f, .2, .8));
+        }
+    }
+
+
+    /** 면 f(네 꼭짓점)의 (u, v) 위치. u는 f[0]→f[1], v는 f[0]→f[3] 방향, 0~1. */
+    private static double[] uv(double[][] f, double u, double v) {
+        return new double[]{
+                f[0][0] + u * (f[1][0] - f[0][0]) + v * (f[3][0] - f[0][0]),
+                f[0][1] + u * (f[1][1] - f[0][1]) + v * (f[3][1] - f[0][1])};
+    }
+
     private void cubeEdges(Graphics2D g, double x, double y, double z) {
         for (int[] n : FACE_N) {
             if (facing(n[0], n[1], n[2])) g.draw(poly(faceCorners(x, y, z, n)));
@@ -639,10 +687,10 @@ final class IsoRenderer {
             double[][] pts = new double[3][];
             for (int i = 0; i < 3; i++) pts[i] = pt(cx + v[fi[i]][0], cy + v[fi[i]][1], cz + v[fi[i]][2]);
             Path2D p = poly(pts);
-            g.setColor(Theme.shade(Theme.PLAYER, lum));
+            g.setColor(Theme.shade(PlayerColors.current(), lum));
             g.fill(p);
             g.setStroke(new BasicStroke(1f));
-            g.setColor(Theme.shade(Theme.PLAYER, 0.45));
+            g.setColor(Theme.shade(PlayerColors.current(), 0.45));
             g.draw(p);
         }
     }
